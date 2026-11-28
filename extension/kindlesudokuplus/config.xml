@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension>
+    <id>org.kindle.sudokuplus</id>
+    <name>KindleSudokuPlus</name>
+    <version>1.0.0</version>
+    <author>KindleSudokuPlus contributors</author>
+    <description>Native Sudoku for jailbroken Kindle devices.</description>
+    <cover>cover.png</cover>
+    <multiArch>true</multiArch>
+    <priority>1</priority>
+</extension>

@@ -1,0 +1,2 @@
+option('kindle_root_dir', type: 'string', value: '',
+  description: 'Optional mounted Kindle rootfs path')

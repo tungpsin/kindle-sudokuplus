@@ -1,0 +1,125 @@
+name: Build KindleSudokuPlus for Kindle
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+env:
+  TARGET: kindlehf
+  KOX_RELEASE: "2026.08"
+
+jobs:
+  test:
+    name: Unit tests and parity oracle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Install build dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential libgtk2.0-dev libgtk2.0-0t64 \
+            meson ninja-build pkg-config luajit zip
+
+      - name: Build and run the unit tests
+        run: |
+          set -euxo pipefail
+          meson setup builddir_native
+          meson compile -C builddir_native
+          meson test -C builddir_native --print-errorlogs
+
+      - name: Run the parity oracle against the Lua reference
+        run: |
+          set -euxo pipefail
+          sh scripts/parity.sh builddir_native/kindlesudokuplus
+
+      - name: Render the screens
+        run: |
+          set -euxo pipefail
+          ./builddir_native/kindlesudokuplus --render shot_game.png game
+          ./builddir_native/kindlesudokuplus --render shot_launcher.png launcher
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v6
+        with:
+          name: screenshots
+          path: |
+            shot_game.png
+            shot_launcher.png
+          if-no-files-found: error
+
+  build:
+    name: Build the Kindle package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Install build dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl file meson ninja-build pkg-config zip python3
+
+      - name: Download prebuilt Kindle toolchain
+        run: |
+          set -euxo pipefail
+          cd "$HOME"
+          mkdir -p "$HOME/x-tools"
+          curl -fL --retry 3 \
+            -o "/tmp/${TARGET}.tar.zst" \
+            "https://github.com/koreader/koxtoolchain/releases/download/${KOX_RELEASE}/${TARGET}.tar.zst"
+          tar --zstd -xf "/tmp/${TARGET}.tar.zst" -C "$HOME"
+          find "$HOME/x-tools" -maxdepth 4 -type d | sort
+
+      - name: Locate the cross file and the tools
+        run: |
+          set -euxo pipefail
+          CROSS_FILE="$(find "$HOME/x-tools" -name meson-crosscompile.txt | head -n 1)"
+          test -f "$CROSS_FILE"
+          echo "CROSS_FILE=$CROSS_FILE" >> "$GITHUB_ENV"
+
+          STRIPPER="$(find "$HOME/x-tools" -type f -name '*strip' | grep '/bin/' | head -n 1 || true)"
+          echo "KINDLE_STRIP=$STRIPPER" >> "$GITHUB_ENV"
+
+      - name: Build the app for the Kindle
+        run: |
+          set -euxo pipefail
+          rm -rf builddir_kindlehf
+          meson setup --cross-file "$CROSS_FILE" builddir_kindlehf
+          meson compile -C builddir_kindlehf
+          file builddir_kindlehf/kindlesudokuplus
+          ls -lh builddir_kindlehf/kindlesudokuplus
+
+      - name: Package
+        run: |
+          set -euxo pipefail
+          chmod +x scripts/package-standalone.sh scripts/package-kual.sh
+          chmod +x extension/kindlesudokuplus/start.sh extension/kindlesudokuplus/bin/start.sh
+          ./scripts/package-standalone.sh ./builddir_kindlehf/kindlesudokuplus
+          ./scripts/package-kual.sh ./builddir_kindlehf/kindlesudokuplus
+          ls -lh dist
+
+      - name: Upload package
+        uses: actions/upload-artifact@v6
+        with:
+          name: kindlesudokuplus
+          path: |
+            dist/kindlesudokuplus-documents.zip
+            dist/kindlesudokuplus-kual.zip
+            dist/kindlesudokuplus
+            dist/kindlesudokuplus.sh
+          if-no-files-found: error
+          retention-days: 14

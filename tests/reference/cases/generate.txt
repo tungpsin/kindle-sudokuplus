@@ -1,0 +1,9 @@
+# <seed> <difficulty>
+1 beginner
+2 beginner
+42 easy
+43 easy
+12345 medium
+777 medium
+999 master
+31337 expert

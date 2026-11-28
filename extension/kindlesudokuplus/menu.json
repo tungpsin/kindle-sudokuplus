@@ -1,0 +1,9 @@
+{
+  "items": [
+    {
+      "name": "KindleSudokuPlus",
+      "priority": 1,
+      "action": "bin/start.sh"
+    }
+  ]
+}
