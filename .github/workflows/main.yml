@@ -6,9 +6,11 @@ on:
     branches:
       - main
       - master
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
+  contents: write   # required to create GitHub releases on version tags
 
 env:
   TARGET: kindlehf
@@ -71,7 +73,8 @@ jobs:
           set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential curl file meson ninja-build pkg-config zip python3
+            build-essential curl file meson ninja-build pkg-config zip python3 \
+            libarchive-dev nettle-dev libgmp-dev zlib1g-dev
 
       - name: Download prebuilt Kindle toolchain
         run: |
@@ -83,6 +86,31 @@ jobs:
             "https://github.com/koreader/koxtoolchain/releases/download/${KOX_RELEASE}/${TARGET}.tar.zst"
           tar --zstd -xf "/tmp/${TARGET}.tar.zst" -C "$HOME"
           find "$HOME/x-tools" -maxdepth 4 -type d | sort
+
+      - name: Install Kindle SDK (generates the meson cross file and adds the
+          device libraries, GTK2 included, to the sysroot)
+        run: |
+          set -euxo pipefail
+          git clone --recursive --depth=1 https://github.com/KindleModding/kindle-sdk.git /tmp/kindle-sdk
+          cd /tmp/kindle-sdk
+          chmod +x ./gen-sdk.sh
+          ./gen-sdk.sh "$TARGET"
+
+      - name: Determine version
+        id: ver
+        run: |
+          set -euxo pipefail
+          MESON_VER="$(grep -oP "version: '\K[0-9.]+" meson.build | head -n 1)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            RELEASE_TAG="$GITHUB_REF_NAME"
+          else
+            VERSION="$MESON_VER"
+            RELEASE_TAG=""
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "KindleSudokuPlus version: $VERSION (release tag: '${RELEASE_TAG:-none}')"
 
       - name: Locate the cross file and the tools
         run: |
@@ -115,7 +143,7 @@ jobs:
       - name: Upload package
         uses: actions/upload-artifact@v6
         with:
-          name: kindlesudokuplus
+          name: kindlesudokuplus-${{ steps.ver.outputs.version }}
           path: |
             dist/kindlesudokuplus-documents.zip
             dist/kindlesudokuplus-kual.zip
@@ -123,3 +151,36 @@ jobs:
             dist/kindlesudokuplus.sh
           if-no-files-found: error
           retention-days: 14
+
+      - name: Create GitHub release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.release_tag }}
+        run: |
+          set -euxo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## KindleSudokuPlus @@VERSION@@ for Kindle
+
+          Native Sudoku for jailbroken Kindle e-readers (Paperwhite, Scribe
+          and the basic Kindle - 32-bit ARM hard-float).
+
+          ### Install (single file - no KUAL, no extra libraries)
+          1. Download `kindlesudokuplus` and copy it to the Kindle as
+             `/mnt/us/Documents/kindlesudokuplus`
+          2. Start it with:
+             `sh /mnt/us/Documents/kindlesudokuplus.sh`
+             or: `/lib/ld-linux-armhf.so.3 /mnt/us/Documents/kindlesudokuplus`
+
+          The single file contains the whole app. Game data is stored in
+          `kindlesudokuplus.sdr/` next to it.
+
+          ### Alternative bundles
+          - `kindlesudokuplus-documents.zip` - unzip on your computer, copy
+            the `kindlesudokuplus` folder to `/mnt/us/Documents/`, start
+            with `sh /mnt/us/Documents/kindlesudokuplus/start.sh`
+          - `kindlesudokuplus-kual.zip` - optional KUAL menu entry
+          NOTES
+          sed -i -e "s/^          //" -e "s/@@VERSION@@/$VERSION/g" release-notes.md
+          gh release create "$TAG"             --repo "$GITHUB_REPOSITORY"             --title "KindleSudokuPlus $VERSION for Kindle"             --notes-file release-notes.md             dist/kindlesudokuplus dist/kindlesudokuplus.sh             dist/kindlesudokuplus-documents.zip dist/kindlesudokuplus-kual.zip
