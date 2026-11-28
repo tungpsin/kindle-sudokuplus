@@ -52,6 +52,9 @@ struct App {
     std::set<int> revealedCells;
     std::vector<int> hintCells;
     std::string bannerText;
+    // The message that ends the game ("Solved! 12:34 - 2 mistakes"). It has
+    // its own field: a tap on the board must not wipe it.
+    std::string completedText;
     std::string statusText;
     int menuIndex = 0;
 

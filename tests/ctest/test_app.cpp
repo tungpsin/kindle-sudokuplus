@@ -420,6 +420,45 @@ void testUndoRedoBounce() {
     KSP_CHECK_EQ(app.game.get(cells[0].first, cells[0].second), 4);
 }
 
+void testWinCompletionMessage() {
+    // The player fills the board with the solution: the app must announce
+    // the end of the game, and the message must survive the next taps (on
+    // an e-ink screen the player taps twice because the answer is slow).
+    ksp::App app = makeApp();
+    const ksp::Board& solution = app.game.solution();
+    for (int row = 0; row < 9; ++row) {
+        for (int col = 0; col < 9; ++col) {
+            if (app.game.isGiven(row, col)) {
+                continue;
+            }
+            armDigit(app, solution.get(row, col));
+            tapCell(app, row, col);
+        }
+    }
+
+    KSP_CHECK(app.game.isFinished());
+    KSP_CHECK(app.completedText.find("Solved!") != std::string::npos);
+
+    // A tap on a cell after the end of the game keeps the message.
+    armDigit(app, 5);
+    tapCell(app, 1, 1);
+    KSP_CHECK(app.completedText.find("Solved!") != std::string::npos);
+    KSP_CHECK(app.statusText.find("game is finished") == std::string::npos);
+
+    // The check on a finished game repeats the message of the end of the
+    // game instead of claiming that no cell is wrong.
+    tapTool(app, "check");
+    KSP_CHECK(app.statusText.find("Solved!") != std::string::npos);
+}
+
+void testCheckReportsEmptyCells() {
+    // The check says how many cells are still empty, so a board that is not
+    // filled is not mistaken for a solved one.
+    ksp::App app = makeApp();
+    tapTool(app, "check");
+    KSP_CHECK(app.statusText.find("Empty cells") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -432,6 +471,8 @@ int main() {
     testNotesUndo();
     testResumeThenUndo();
     testConflictStatusMessage();
+    testWinCompletionMessage();
+    testCheckReportsEmptyCells();
     testRepeatPlaceUndoCycles();
     testUndoRedoBounce();
     return ksp::test::summary("app");

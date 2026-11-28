@@ -319,7 +319,10 @@ void drawGameScreen(cairo_t* context, const App& app) {
     drawNumberRow(context, app);
     drawToolRow(context, app);
 
-    if (!app.bannerText.empty()) {
+    if (!app.completedText.empty()) {
+        // The end of the game has the priority: it must stay visible.
+        drawTextCentered(context, app.completedText, layout.banner, layout.fontLabel, theme::kDigit, false);
+    } else if (!app.bannerText.empty()) {
         drawTextCentered(context, app.bannerText, layout.banner, layout.fontLabel, theme::kDigit, false);
     } else if (!app.statusText.empty()) {
         // The last message of the app (a rejected move, the result of a

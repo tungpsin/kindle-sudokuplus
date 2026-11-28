@@ -31,6 +31,7 @@ const TranslationEntry kTranslations[] = {
     {"Touch to start", "Touch to start", "Chạm để bắt đầu"},
     {"No saved game", "No saved game", "Chưa có ván đã lưu"},
     {"No mistakes", "No mistakes", "Không có ô sai"},
+    {"Empty cells", "Empty cells", "Ô trống"},
     {"Some entries are wrong", "Some entries are wrong", "Có ô đặt sai"},
     {"This digit is already in the row, the column or the box.",
      "This digit is already in the row, the column or the box.",

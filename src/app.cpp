@@ -101,6 +101,12 @@ void clearHintState(App* app) {
     app->bannerText.clear();
 }
 
+// The message that ends the game: the time it took and the mistakes.
+std::string completionText(const Game& game) {
+    return std::string(tr("Solved!")) + "  " + formatTime(game.elapsed()) + "  ·  " +
+           std::to_string(game.mistakes()) + " " + tr("mistakes");
+}
+
 bool writeDigit(App* app, int row, int col, int value, bool asNote, std::string* error) {
     if (asNote) {
         return app->game.toggleNote(row, col, value, error);
@@ -287,6 +293,7 @@ bool appStartGame(App* app, const std::string& difficulty, std::string* error) {
     app->hasGame = true;
     app->armedDigit = 0;
     app->eraseMode = false;
+    app->completedText.clear();
     app->selectedRow = -1;
     app->selectedCol = -1;
     app->revealedCells.clear();
@@ -540,6 +547,11 @@ bool appTouch(App* app, int x, int y) {
         return true;
     }
     if (hit.kind == layout::HitKind::Cell) {
+        if (app->game.isFinished()) {
+            // The game is over: the taps change nothing, so the message of
+            // the end of the game stays on the board.
+            return true;
+        }
         // The erase mode clears the tapped cell: no armed digit needed.
         if (app->eraseMode) {
             std::string error;
@@ -597,7 +609,7 @@ bool appTouch(App* app, int x, int y) {
         // plugin does.
         if (app->game.isWon() && !app->game.isFinished()) {
             updateStats(app, true);
-            app->bannerText = tr("Solved!");
+            app->completedText = completionText(app->game);
             storage::removeFile(storage::savePath());
             storage::removeFile(storage::undoPath());
             return true;
@@ -632,13 +644,36 @@ bool appTouch(App* app, int x, int y) {
             app->eraseMode = !app->eraseMode;
             app->notesMode = false;
         } else if (hit.id == "check") {
-            const std::vector<std::pair<int, int>> wrong = app->game.checkForErrors(&error);
-            (void)error;
-            app->revealedCells.clear();
-            for (const auto& cell : wrong) {
-                app->revealedCells.insert(cell.first * 9 + cell.second);
+            if (app->game.isFinished()) {
+                // The game is over: the check repeats the message of the end
+                // of the game instead of claiming that no cell is wrong.
+                app->statusText = app->completedText;
+            } else {
+                // The check reports the state of the board: the cells that
+                // are wrong, the cells that are still empty and, when the
+                // board is solved, the end of the game.
+                const std::vector<std::pair<int, int>> wrong = app->game.checkForErrors(&error);
+                (void)error;
+                app->revealedCells.clear();
+                for (const auto& cell : wrong) {
+                    app->revealedCells.insert(cell.first * 9 + cell.second);
+                }
+                const Game::Progress progress = app->game.progress();
+                const int empty = progress.total - progress.filled;
+                if (wrong.empty() && empty == 0) {
+                    // The board is solved: the game ends here.
+                    updateStats(app, true);
+                    app->completedText = completionText(app->game);
+                    app->statusText = app->completedText;
+                    storage::removeFile(storage::savePath());
+                    storage::removeFile(storage::undoPath());
+                } else if (!wrong.empty()) {
+                    app->statusText = std::string(tr("Some entries are wrong")) + ": " +
+                                      std::to_string(wrong.size());
+                } else {
+                    app->statusText = std::string(tr("Empty cells")) + ": " + std::to_string(empty);
+                }
             }
-            app->statusText = wrong.empty() ? tr("No mistakes") : tr("Some entries are wrong");
         } else if (hit.id == "hint") {
             // The hint only reads the board: it works in both modes, so the
             // player can ask for the next technique while writing their own
@@ -659,6 +694,7 @@ bool appTouch(App* app, int x, int y) {
             // The play timer stops while the player is in the menu.
             app->game.pause(nullptr);
             app->screen = Screen::Launcher;
+            app->completedText.clear();
         }
         flushSave(app);
         return true;
