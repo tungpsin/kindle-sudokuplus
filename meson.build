@@ -1,4 +1,4 @@
-project('kindlesudokuplus', 'cpp', version: '1.0.0',
+project('kindlesudokuplus', 'cpp', version: '1.0.1',
   default_options: ['cpp_std=c++17', 'warning_level=2'], meson_version: '>=1.1')
 
 gtk_dep = dependency('gtk+-2.0')

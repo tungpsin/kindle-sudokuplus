@@ -2,7 +2,7 @@
 <extension>
     <id>org.kindle.sudokuplus</id>
     <name>KindleSudokuPlus</name>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <author>KindleSudokuPlus contributors</author>
     <description>Native Sudoku for jailbroken Kindle devices.</description>
     <cover>cover.png</cover>

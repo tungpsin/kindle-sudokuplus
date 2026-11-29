@@ -23,7 +23,7 @@
 namespace {
 
 const char* kAppName = "KindleSudokuPlus";
-const char* kAppVersion = "1.0.0";
+const char* kAppVersion = "1.0.1";
 
 // The pause between the notice about a generation and the generation itself.
 constexpr guint kGenerateDelayMs = 150;
