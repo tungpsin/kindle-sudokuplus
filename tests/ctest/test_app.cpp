@@ -451,12 +451,37 @@ void testWinCompletionMessage() {
     KSP_CHECK(app.statusText.find("Solved!") != std::string::npos);
 }
 
-void testCheckReportsEmptyCells() {
-    // The check says how many cells are still empty, so a board that is not
-    // filled is not mistaken for a solved one.
+void testCheckReportsWrongCells() {
     ksp::App app = makeApp();
+    const auto cell = cellWithSafeDigits(app, 1);
+    KSP_CHECK(cell.first >= 0);
+    const auto digits = safeDigits(app, cell.first, cell.second);
+    KSP_CHECK(!digits.empty());
+    const int solutionDigit = app.game.solution().get(cell.first, cell.second);
+    // The safe digit that is not the solution digit: wrong, but the place
+    // still allows it (it is not in the row, the column or the box).
+    int wrongDigit = -1;
+    for (const int digit : digits) {
+        if (digit != solutionDigit) {
+            wrongDigit = digit;
+            break;
+        }
+    }
+    KSP_CHECK(wrongDigit > 0);
+
+    // A fresh board: the check finds nothing and marks nothing.
     tapTool(app, "check");
-    KSP_CHECK(app.statusText.find("Empty cells") != std::string::npos);
+    KSP_CHECK_EQ(app.revealedCells.size(), 0u);
+    KSP_CHECK(app.statusText == ksp::tr("No mistakes"));
+
+    // The wrong digit: the check marks its cell and reports the count.
+    armDigit(app, wrongDigit);
+    tapCell(app, cell.first, cell.second);
+    KSP_CHECK_EQ(app.game.get(cell.first, cell.second), wrongDigit);
+    tapTool(app, "check");
+    KSP_CHECK_EQ(app.revealedCells.size(), 1u);
+    KSP_CHECK(app.statusText.find(std::to_string(wrongDigit)) != std::string::npos);
+    KSP_CHECK(app.statusText != ksp::tr("No mistakes"));
 }
 
 }  // namespace
@@ -472,7 +497,7 @@ int main() {
     testResumeThenUndo();
     testConflictStatusMessage();
     testWinCompletionMessage();
-    testCheckReportsEmptyCells();
+    testCheckReportsWrongCells();
     testRepeatPlaceUndoCycles();
     testUndoRedoBounce();
     return ksp::test::summary("app");
